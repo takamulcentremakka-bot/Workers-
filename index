@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة مديونيات وسلف العمال</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --danger: #dc2626;
+            --success: #16a34a;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+        }
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        h1 {
+            text-align: center;
+            color: var(--primary);
+        }
+        .summary-cards {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .card {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            text-align: center;
+        }
+        .card h3 { margin: 0 0 10px; font-size: 1rem; color: #64748b; }
+        .card p { margin: 0; font-size: 1.5rem; font-weight: bold; }
+        .form-box {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 10px;
+        }
+        input, select, button {
+            padding: 10px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 1rem;
+        }
+        button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover { opacity: 0.9; }
+        .btn-export { background: var(--success); margin-bottom: 15px; }
+        .btn-delete { background: var(--danger); padding: 5px 10px; font-size: 0.85rem; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--card);
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        th, td {
+            padding: 12px 15px;
+            text-align: right;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th { background: #f1f5f9; }
+        .debt { color: var(--danger); font-weight: bold; }
+        .pay { color: var(--success); font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📒 سجل مديونيات وسلف العمال</h1>
+
+    <div class="summary-cards">
+        <div class="card">
+            <h3>إجمالي المديونيات المتبقية</h3>
+            <p id="totalDebt" class="debt">0 ر.س</p>
+        </div>
+        <div class="card">
+            <h3>عدد العمال المسجلين</h3>
+            <p id="workersCount">0</p>
+        </div>
+    </div>
+
+    <div class="form-box">
+        <input type="text" id="workerName" placeholder="اسم العامل" required>
+        <select id="type">
+            <option value="debt">سلفة / دين جديد (+)</option>
+            <option value="pay">سداد / خصم من الراتب (-)</option>
+        </select>
+        <input type="number" id="amount" placeholder="المبلغ (ر.س)" min="1" required>
+        <input type="text" id="note" placeholder="ملاحظة (اختياري)">
+        <button onclick="addTransaction()">حفظ العملية</button>
+    </div>
+
+    <button class="btn-export" onclick="exportToCSV()">📥 تصدير التقرير (Excel)</button>
+
+    <table>
+        <thead>
+            <tr>
+                <th>اسم العامل</th>
+                <th>العملية</th>
+                <th>المبلغ</th>
+                <th>التاريخ</th>
+                <th>ملاحظات</th>
+                <th>إجراء</th>
+            </tr>
+        </thead>
+        <tbody id="recordsTable"></tbody>
+    </table>
+</div>
+
+<script>
+    let records = JSON.parse(localStorage.getItem('workerDebts')) || [];
+
+    function saveAndRender() {
+        localStorage.setItem('workerDebts', JSON.stringify(records));
+        renderTable();
+    }
+
+    function addTransaction() {
+        const name = document.getElementById('workerName').value.trim();
+        const type = document.getElementById('type').value;
+        const amount = parseFloat(document.getElementById('amount').value);
+        const note = document.getElementById('note').value.trim();
+
+        if (!name || isNaN(amount) || amount <= 0) {
+            alert('يرجى إدخال اسم العامل ومبلغ صحيح');
+            return;
+        }
+
+        const record = {
+            id: Date.now(),
+            name,
+            type,
+            amount,
+            note: note || '-',
+            date: new Date().toLocaleDateString('ar-SA')
+        };
+
+        records.unshift(record);
+        document.getElementById('workerName').value = '';
+        document.getElementById('amount').value = '';
+        document.getElementById('note').value = '';
+        saveAndRender();
+    }
+
+    function deleteRecord(id) {
+        if (confirm('هل أنت متأكد من حذف هذه العملية؟')) {
+            records = records.filter(r => r.id !== id);
+            saveAndRender();
+        }
+    }
+
+    function renderTable() {
+        const tbody = document.getElementById('recordsTable');
+        tbody.innerHTML = '';
+
+        let total = 0;
+        const workers = new Set();
+
+        records.forEach(r => {
+            workers.add(r.name);
+            if (r.type === 'debt') total += r.amount;
+            else total -= r.amount;
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${r.name}</td>
+                <td class="${r.type}">${r.type === 'debt' ? 'سلفة / دين' : 'سداد'}</td>
+                <td class="${r.type}">${r.type === 'debt' ? '+' : '-'}${r.amount} ر.س</td>
+                <td>${r.date}</td>
+                <td>${r.note}</td>
+                <td><button class="btn-delete" onclick="deleteRecord(${r.id})">حذف</button></td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        document.getElementById('totalDebt').textContent = `${total} ر.س`;
+        document.getElementById('workersCount').textContent = workers.size;
+    }
+
+    function exportToCSV() {
+        let csv = '\uFEFFاسم العامل,العملية,المبلغ,التاريخ,ملاحظات\n';
+        records.forEach(r => {
+            const typeText = r.type === 'debt' ? 'سلفة' : 'سداد';
+            csv += `${r.name},${typeText},${r.amount},${r.date},"${r.note}"\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `مديونيات_العمال_${new Date().toLocaleDateString('en-CA')}.csv`;
+        link.click();
+    }
+
+    renderTable();
+</script>
+
+</body>
+</html>
